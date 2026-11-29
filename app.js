@@ -1,177 +1,119 @@
-const SUPABASE_URL = "https://jvkdmfeoefrpkejjdmyk.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_tD3xBAd-rLkR4BW7fr1G9Q_xz1Fl_Fp";
-const TABLE_NAME = "sensor_readings";
+// Reads live data from the ESP only (no Supabase, no bridge).
+const ESP_URL = "http://192.168.4.1/api/latest";
 const POLL_INTERVAL_MS = 2000;
 const MAX_ROWS = 500;
+const FETCH_TIMEOUT_MS = 1500;
 
 const views = {
   home: document.getElementById("home"),
   data: document.getElementById("data"),
   bridge: document.getElementById("bridge"),
-  test: document.getElementById("test"),
 };
 
 const bridgeBtn = document.getElementById("bridge-btn");
-const testBtn = document.getElementById("test-btn");
 const toastEl = document.getElementById("toast");
+const espNotice = document.getElementById("esp-notice");
 
-// Bridge test mode elements
 const phEl = document.getElementById("ph-value");
 const tdsEl = document.getElementById("tds-value");
 const turbEl = document.getElementById("turb-value");
 const updatedEl = document.getElementById("last-updated");
 const bridgeHistoryBody = document.getElementById("bridge-history-body");
 const statusEl = document.getElementById("status");
-
-const supabaseHeaders = {
-  apikey: SUPABASE_ANON_KEY,
-  Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-};
+const historyBody = document.getElementById("history-body");
 
 let pollTimer = null;
-let lastId = null;
-let hasBridgeRows = false;
+let lastSeq = null;
+let hasRows = false;
 let toastTimer = null;
+let wasConnected = false;
+const session = []; // readings received this session
 
 function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastEl.hidden = true;
-  }, 3000);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), 3000);
 }
 
 function showView(name) {
   Object.entries(views).forEach(([key, el]) => {
-    el.hidden = key !== name;
+    if (el) el.hidden = key !== name;
   });
-  bridgeBtn.classList.toggle("active", name === "bridge");
-  testBtn.classList.toggle("active", name === "test");
-
-  if (name === "bridge") {
-    startBridgePolling();
-  } else {
-    stopBridgePolling();
-  }
+  bridgeBtn?.classList.toggle("active", name === "bridge");
 }
 
-function fmtPh(v) {
-  return v !== null && v !== undefined ? Number(v).toFixed(2) : "--";
+const fmtPh = (v) => (v !== null && v !== undefined ? Number(v).toFixed(2) : "--");
+
+function rowHtml(r) {
+  return `<tr><td>${new Date(r.time).toLocaleTimeString()}</td><td>${fmtPh(r.ph)}</td><td>${r.tds ?? "--"}</td><td>${r.turbidity ?? "--"}</td></tr>`;
 }
 
-function bridgeRowHtml(r) {
-  return `
-    <tr>
-      <td>${new Date(r.created_at).toLocaleTimeString()}</td>
-      <td>${fmtPh(r.ph)}</td>
-      <td>${r.tds ?? "--"}</td>
-      <td>${r.turbidity ?? "--"}</td>
-    </tr>`;
+function renderHistory() {
+  historyBody.innerHTML = session.length
+    ? session.slice().reverse().map(rowHtml).join("")
+    : `<tr><td colspan="4">No readings yet. Connect to the ESP wifi.</td></tr>`;
 }
 
-async function querySupabase(params) {
-  const url = `${SUPABASE_URL}/rest/v1/${TABLE_NAME}?${params}`;
-  const res = await fetch(url, { headers: supabaseHeaders, cache: "no-store" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+function setConnected(ok) {
+  espNotice.hidden = ok;
+  statusEl.textContent = ok ? "Live" : "No ESP";
+  statusEl.className = ok ? "pill ok" : "pill";
+  if (ok && !wasConnected) showToast("ESP connected");
+  wasConnected = ok;
 }
 
-async function pollBridge() {
+async function pollEsp() {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
-    if (lastId === null) {
-      const latest = await querySupabase("select=id&order=id.desc&limit=1");
-      lastId = latest.length ? latest[0].id : 0;
-      bridgeHistoryBody.innerHTML =
-        `<tr><td colspan="4">Waiting for new readings...</td></tr>`;
-      updatedEl.textContent = "--";
-      statusEl.textContent = "Live";
-      statusEl.className = "pill ok";
-      return;
-    }
+    const res = await fetch(ESP_URL, { cache: "no-store", signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    setConnected(true);
+    if (!d.ready || d.seq === lastSeq) return;
+    lastSeq = d.seq;
 
-    const rows = await querySupabase(
-      `select=id,created_at,ph,tds,turbidity&id=gt.${lastId}&order=id.asc&limit=200`
-    );
+    const r = { time: Date.now(), ph: d.ph, tds: d.tds, turbidity: d.turbidity };
+    session.push(r);
+    if (session.length > MAX_ROWS) session.shift();
 
-    statusEl.textContent = "Live";
-    statusEl.className = "pill ok";
-
-    if (!rows.length) return;
-
-    if (!hasBridgeRows) {
+    if (!hasRows) {
       bridgeHistoryBody.innerHTML = "";
-      hasBridgeRows = true;
+      hasRows = true;
     }
+    bridgeHistoryBody.insertAdjacentHTML("afterbegin", rowHtml(r));
+    while (bridgeHistoryBody.rows.length > MAX_ROWS) bridgeHistoryBody.deleteRow(-1);
 
-    bridgeHistoryBody.insertAdjacentHTML(
-      "afterbegin",
-      rows.slice().reverse().map(bridgeRowHtml).join("")
-    );
-    while (bridgeHistoryBody.rows.length > MAX_ROWS) {
-      bridgeHistoryBody.deleteRow(-1);
-    }
-
-    const latest = rows[rows.length - 1];
-    lastId = latest.id;
-    phEl.textContent = fmtPh(latest.ph);
-    tdsEl.textContent = latest.tds ?? "--";
-    turbEl.textContent = latest.turbidity ?? "--";
-    updatedEl.textContent = new Date(latest.created_at).toLocaleString();
+    phEl.textContent = fmtPh(r.ph);
+    tdsEl.textContent = r.tds ?? "--";
+    turbEl.textContent = r.turbidity ?? "--";
+    updatedEl.textContent = new Date(r.time).toLocaleString();
+    if (!views.data.hidden) renderHistory();
   } catch (err) {
-    statusEl.textContent = "Sync Error";
-    statusEl.className = "pill";
-    statusEl.style.color = "var(--warn)";
-    console.error("Failed to load readings:", err);
+    setConnected(false);
+  } finally {
+    clearTimeout(t);
   }
 }
 
-function startBridgePolling() {
-  stopBridgePolling();
-  lastId = null;
-  hasBridgeRows = false;
-  statusEl.style.color = "";
-  statusEl.textContent = "Connecting...";
-  statusEl.className = "pill";
-  pollBridge();
-  pollTimer = setInterval(pollBridge, POLL_INTERVAL_MS);
-}
+pollEsp();
+pollTimer = setInterval(pollEsp, POLL_INTERVAL_MS);
 
-function stopBridgePolling() {
-  if (pollTimer !== null) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-}
-
-bridgeBtn.addEventListener("click", () => {
-  showView(views.bridge.hidden ? "bridge" : "home");
-});
-
-testBtn.addEventListener("click", () => {
-  showView(views.test.hidden ? "test" : "home");
-});
-
-document.querySelectorAll("[data-back]").forEach((btn) => {
-  btn.addEventListener("click", () => showView("home"));
-});
+bridgeBtn?.addEventListener("click", () => showView(views.bridge.hidden ? "bridge" : "home"));
+document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => showView("home")));
 
 document.getElementById("schedule-btn")?.addEventListener("click", () => {
   showToast("Notifying ESP32 to stay awake and enable Wi-Fi...");
 });
-
 document.getElementById("history-btn")?.addEventListener("click", () => {
+  renderHistory();
   showView("data");
 });
 
 const analysisToggle = document.getElementById("analysis-toggle");
 const analysisBox = document.getElementById("analysis");
-analysisToggle?.addEventListener("change", () => {
-  analysisBox.hidden = !analysisToggle.checked;
-});
-
-document.getElementById("print-btn")?.addEventListener("click", () => {
-  window.print();
-});
+analysisToggle?.addEventListener("change", () => (analysisBox.hidden = !analysisToggle.checked));
+document.getElementById("print-btn")?.addEventListener("click", () => window.print());
 
 showView("home");
