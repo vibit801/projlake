@@ -10,14 +10,16 @@
   <header class="top">
     <h1>Lakes</h1>
     <div class="top-actions">
-      <button id="bridge-btn" class="btn ghost sm" title="Live readings via serial bridge">Bridge test</button>
+      <a id="esp-btn" class="btn sm" href="http://192.168.4.1" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Connect ESP wifi</a>
+      <button id="ble-btn" class="btn sm" title="Live readings over Bluetooth">Connect Bluetooth</button>
+      <button id="bridge-btn" class="btn ghost sm" title="Live readings">Live view</button>
     </div>
   </header>
 
   <main class="container">
     <!-- Home -->
     <section id="home" class="view">
-      <div id="esp-notice" class="notice" hidden>No ESP connected. Connect to the ESP wifi to pull its readings.</div>
+      <div id="esp-notice" class="notice" hidden>Not connected to a buoy. Join the LakeBuoy-2 wifi, then open <a href="http://192.168.4.1" style="color:var(--accent)">192.168.4.1</a> to collect readings. Keep that tab open and come back online to upload them.</div>
 
       <h2>Active buoy</h2>
       <article class="card buoy">
@@ -43,7 +45,7 @@
       <button id="add-lake" class="btn ghost">+ Add lake</button>
     </section>
 
-    <!-- Previous data -->
+    <!-- Previous data (from Supabase) -->
     <section id="data" class="view" hidden>
       <button class="btn ghost back" data-back>Back</button>
       <h2>Previous data</h2>
@@ -60,14 +62,14 @@
       </div>
     </section>
 
-    <!-- Serial Bridge test mode -->
+    <!-- Live view (Bluetooth) -->
     <section id="bridge" class="view" hidden>
       <button class="btn ghost back" data-back>Back</button>
       <div class="row">
-        <h2>Serial bridge test</h2>
-        <span id="status" class="pill">Connecting...</span>
+        <h2>Live readings</h2>
+        <span id="status" class="pill">Not connected</span>
       </div>
-      <p class="muted">Streams new readings from <code>sensor_readings</code> via your running <code>serial_bridge.py</code> script. <span class="muted">Last updated: <span id="last-updated">--</span></span></p>
+      <p class="muted">Streams readings from the buoy over Bluetooth. Last updated: <span id="last-updated">--</span></p>
 
       <div class="cards">
         <div class="card"><span class="label">pH</span><strong id="ph-value" class="value">--</strong></div>
