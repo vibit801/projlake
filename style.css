@@ -137,3 +137,13 @@ tr:last-child td { border-bottom: none; }
   .scroll { max-height: none; overflow: visible; }
   th { position: static; }
 }
+.dlg { color: var(--text); max-width: 420px; width: 92vw; margin: auto; }
+.dlg::backdrop { background: rgba(0,0,0,.6); }
+.dlg label { display: block; margin: .75rem 0; font-size: .9rem; color: var(--muted); }
+.dlg input {
+  display: block; width: 100%; margin-top: .3rem; padding: .55rem .7rem;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; font: inherit;
+}
+.lake-main { display: grid; gap: .15rem; }
+.pill.pending { color: var(--warn); border-color: var(--warn); }
