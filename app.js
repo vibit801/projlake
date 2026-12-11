@@ -108,6 +108,7 @@ function tick() {
     $("wifi-hint").textContent = "";
     arc.style.strokeDashoffset = CIRC;
     $("stop-active-btn").hidden = true;
+    $("esp-open-btn").hidden = true;
     return;
   }
   const s = cycleState(active);
@@ -118,6 +119,13 @@ function tick() {
   $("wifi-hint").textContent = s.phase === "WiFi on"
     ? `WiFi is ON now. Join LakeBuoy-2 (closes in ${fmt(s.left)})`
     : `WiFi opens in ${fmt(s.toWifi)}`;
+
+  // Link to the buoy page; solid purple while the buoy wifi is on
+  const espBtn = $("esp-open-btn");
+  espBtn.href = `${ESP_URL}/?lake=${encodeURIComponent(active.id)}&n=${encodeURIComponent(active.nickname || active.name)}`;
+  espBtn.hidden = false;
+  espBtn.classList.toggle("ghost", s.phase !== "WiFi on");
+
   arc.style.strokeDashoffset = CIRC * (1 - s.frac);
   $("stop-active-btn").hidden = false;
   $("stop-active-btn").dataset.id = active.id;
