@@ -5,6 +5,10 @@ const MAX_ROWS = 500;
 const ESP_URL = "http://192.168.4.1";
 const CIRC = 2 * Math.PI * 44;
 
+// One shared link builder so the "Open buoy page" button and the notice link are identical
+const buoyUrl = (l) =>
+  `${ESP_URL}/?lake=${encodeURIComponent(l.id)}&n=${encodeURIComponent(l.nickname || l.name)}`;
+
 const $ = (id) => document.getElementById(id);
 const views = { home: $("home"), data: $("data") };
 const toastEl = $("toast");
@@ -122,7 +126,7 @@ function tick() {
 
   // Link to the buoy page; solid purple while the buoy wifi is on
   const espBtn = $("esp-open-btn");
-  espBtn.href = `${ESP_URL}/?lake=${encodeURIComponent(active.id)}&n=${encodeURIComponent(active.nickname || active.name)}`;
+  espBtn.href = buoyUrl(active);
   espBtn.hidden = false;
   espBtn.classList.toggle("ghost", s.phase !== "WiFi on");
 
@@ -157,7 +161,7 @@ function renderLakes() {
   n.hidden = !pend.length;
   if (pend.length) n.innerHTML = pend.map((l) => {
     const name = l.nickname || l.name;
-    const href = `${ESP_URL}/?lake=${encodeURIComponent(l.id)}&n=${encodeURIComponent(name)}`;
+    const href = buoyUrl(l);
     return `Waiting for <strong>${esc(name)}</strong>. Join the LakeBuoy-2 wifi while the buoy has it on, then
       <a href="${href}" style="color:var(--accent)">open the buoy page</a>. Once you're back online,
       tap “Send data &amp; open main site” there.`;
