@@ -17,7 +17,7 @@ function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toastEl.hidden = true), 3000);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), 5000);
 }
 function showView(name) {
   Object.entries(views).forEach(([k, el]) => { if (el) el.hidden = k !== name; });
@@ -45,27 +45,9 @@ const patchLake = (id, body) =>
 async function loadLakes() {
   try {
     lakes = await sb("lakes?select=*&order=created_at.asc");
-    await detectSyncs();
     renderLakes();
   } catch (e) {
     showToast("Could not load lakes");
-  }
-}
-
-// A pending lake becomes ACTIVE once a reading tagged with its id arrives
-// after the moment Start cycle was clicked.
-async function detectSyncs() {
-  for (const l of lakes.filter((x) => x.status === "pending")) {
-    try {
-      const rows = await sb(
-        `sensor_readings?select=created_at&lake_id=eq.${l.id}` +
-        `&created_at=gt.${encodeURIComponent(l.requested_at)}&order=created_at.asc&limit=1`
-      );
-      if (rows.length) {
-        const [u] = await patchLake(l.id, { status: "active", synced_at: rows[0].created_at });
-        Object.assign(l, u);
-      }
-    } catch {}
   }
 }
 
@@ -74,39 +56,37 @@ async function addLake(name, location, nickname) {
   await loadLakes();
 }
 
-async function startCycle(lake, { wifi, read, sleep }) {
-  // open ESP page synchronously (inside the click) so popup blockers allow it
-  const qs = new URLSearchParams({ lake: lake.id, wifi, read, sleep });
-  window.open(`${ESP_URL}/?${qs}`, "_blank", "noopener");
-  await patchLake(lake.id, {
-    status: "pending", wifi_sec: wifi, read_sec: read, sleep_min: sleep,
-    requested_at: new Date().toISOString(), synced_at: null,
+// Start sync: mark pending. The buoy page flips it to active (with the buoy's timings
+// and cycle start) when you tap "Send data & open main site" there.
+async function startSync(id) {
+  await patchLake(id, {
+    status: "pending", requested_at: new Date().toISOString(),
+    synced_at: null, read_sec: null, wifi_sec: null, sleep_sec: null,
   });
   await loadLakes();
+  showToast("Waiting for sync. Join the LakeBuoy-2 wifi, then use the link above.");
 }
 
-async function confirmSync(id) {
-  await patchLake(id, { status: "active", synced_at: new Date().toISOString() });
-  await loadLakes();
-  showToast("Marked active");
-}
-
-async function stopCycle(id) {
+// Stop sync: only stops the site tracking. The buoy keeps cycling on its own.
+async function stopSync(id) {
   await patchLake(id, { status: "idle", synced_at: null, requested_at: null });
   await loadLakes();
-  showToast("Cycle stopped");
+  showToast("Sync stopped");
 }
 
-// ---------- Timer (computed from stored timestamps, so it survives closing the page) ----------
+// ---------- Timer: reading -> wifi on -> sleeping, from the stored anchor and timings ----------
 function cycleState(l) {
-  const wifi = l.wifi_sec, read = l.read_sec, sleep = Math.round(l.sleep_min * 60);
-  const period = wifi + read + sleep;
-  const e = ((Date.now() - new Date(l.synced_at).getTime()) / 1000) % period;
-  let phase, left, label;
-  if (e < wifi) { phase = "WiFi on"; left = wifi - e; label = "WiFi window left"; }
-  else if (e < wifi + read) { phase = "Reading"; left = wifi + read - e; label = "reading left"; }
-  else { phase = "Sleeping"; left = period - e; label = "until next wake"; }
-  return { phase, left, label, frac: e / period };
+  const r = l.read_sec, w = l.wifi_sec, s = l.sleep_sec || 0;
+  const period = r + w + s;
+  const t = (Date.now() - new Date(l.synced_at).getTime()) / 1000;
+  const e = ((t % period) + period) % period;
+  let phase, next, start, len;
+  if (e < r) { phase = "Reading"; next = "WiFi on"; start = 0; len = r; }
+  else if (e < r + w) { phase = "WiFi on"; next = s > 0 ? "Sleeping" : "Reading"; start = r; len = w; }
+  else { phase = "Sleeping"; next = "Reading"; start = r + w; len = s; }
+  const left = start + len - e;
+  const toWifi = phase === "Reading" ? left : phase === "WiFi on" ? 0 : left + r;
+  return { phase, next, left, toWifi, frac: (e - start) / len };
 }
 function fmt(sec) {
   sec = Math.max(0, Math.ceil(sec));
@@ -119,12 +99,13 @@ const arc = $("ring-arc");
 arc.style.strokeDasharray = CIRC;
 
 function tick() {
-  const active = lakes.find((l) => l.status === "active" && l.synced_at);
+  const active = lakes.find((l) => l.status === "active" && l.synced_at && l.read_sec && l.wifi_sec);
   if (!active) {
     $("lake-name").textContent = "No active buoy";
     $("lake-loc").textContent = "Location: --";
     $("wake-left").textContent = "--";
-    $("phase-label").textContent = "start a cycle to begin";
+    $("phase-label").textContent = "start sync to begin";
+    $("wifi-hint").textContent = "";
     arc.style.strokeDashoffset = CIRC;
     $("stop-active-btn").hidden = true;
     return;
@@ -133,7 +114,10 @@ function tick() {
   $("lake-name").textContent = active.nickname || active.name;
   $("lake-loc").textContent = `Location: ${active.location || "--"}`;
   $("wake-left").textContent = fmt(s.left);
-  $("phase-label").textContent = `${s.phase} · ${s.label}`;
+  $("phase-label").textContent = `${s.phase} · next: ${s.next}`;
+  $("wifi-hint").textContent = s.phase === "WiFi on"
+    ? `WiFi is ON now. Join LakeBuoy-2 (closes in ${fmt(s.left)})`
+    : `WiFi opens in ${fmt(s.toWifi)}`;
   arc.style.strokeDashoffset = CIRC * (1 - s.frac);
   $("stop-active-btn").hidden = false;
   $("stop-active-btn").dataset.id = active.id;
@@ -143,14 +127,13 @@ function renderLakes() {
   const list = $("lake-list");
   list.innerHTML = lakes.length ? lakes.map((l) => {
     const pill = l.status === "active" ? `<span class="pill ok">Active</span>`
-      : l.status === "pending" ? `<span class="pill pending">Waiting for ESP sync</span>`
+      : l.status === "pending" ? `<span class="pill pending">Waiting for sync</span>`
       : `<span class="pill">Idle</span>`;
     const btns = l.status === "idle"
-      ? `<button class="btn sm" data-act="start" data-id="${l.id}">Start cycle</button>`
+      ? `<button class="btn sm" data-act="start" data-id="${l.id}">Start sync</button>`
       : l.status === "pending"
-      ? `<button class="btn sm" data-act="sync" data-id="${l.id}">Mark synced</button>
-         <button class="btn ghost sm" data-act="stop" data-id="${l.id}">Cancel</button>`
-      : `<button class="btn sm" data-act="stop" data-id="${l.id}">Stop cycle</button>`;
+      ? `<button class="btn ghost sm" data-act="stop" data-id="${l.id}">Cancel</button>`
+      : `<button class="btn sm" data-act="stop" data-id="${l.id}">Stop sync</button>`;
     return `<article class="card lake">
       <div class="lake-main">
         <strong>${esc(l.nickname || l.name)}</strong>
@@ -161,10 +144,16 @@ function renderLakes() {
     </article>`;
   }).join("") : `<p class="muted">No lakes yet. Add one to get started.</p>`;
 
-  const waiting = lakes.some((l) => l.status === "pending");
+  const pend = lakes.filter((l) => l.status === "pending");
   const n = $("esp-notice");
-  n.hidden = !waiting;
-  if (waiting) n.innerHTML = `Waiting for the buoy to sync. Join the LakeBuoy-2 wifi and keep the <a href="${ESP_URL}" style="color:var(--accent)">192.168.4.1</a> tab open, then come back online. The lake turns active once its first reading uploads (or tap “Mark synced”).`;
+  n.hidden = !pend.length;
+  if (pend.length) n.innerHTML = pend.map((l) => {
+    const name = l.nickname || l.name;
+    const href = `${ESP_URL}/?lake=${encodeURIComponent(l.id)}&n=${encodeURIComponent(name)}`;
+    return `Waiting for <strong>${esc(name)}</strong>. Join the LakeBuoy-2 wifi while the buoy has it on, then
+      <a href="${href}" style="color:var(--accent)">open the buoy page</a>. Once you're back online,
+      tap “Send data &amp; open main site” there.`;
+  }).join("<br>");
   tick();
 }
 
@@ -185,8 +174,6 @@ async function loadHistory(lakeId) {
 }
 
 // ---------- Events ----------
-let cycleTarget = null;
-
 $("add-lake").addEventListener("click", () => { $("lake-form").reset(); $("lake-dialog").showModal(); });
 document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
 
@@ -196,29 +183,17 @@ $("lake-form").addEventListener("submit", async (e) => {
   catch { showToast("Could not add lake"); }
 });
 
-$("cycle-form").addEventListener("submit", async (e) => {
-  const f = new FormData(e.target);
-  const cfg = { wifi: +f.get("wifi"), read: +f.get("read"), sleep: +f.get("sleep") };
-  try { await startCycle(cycleTarget, cfg); showToast("Cycle saved. Join the LakeBuoy-2 wifi to sync."); }
-  catch { showToast("Could not start cycle"); }
-});
-
 $("lake-list").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-act]");
   if (!b) return;
-  const lake = lakes.find((l) => l.id === b.dataset.id);
   try {
-    if (b.dataset.act === "start") {
-      cycleTarget = lake;
-      $("cycle-lake-name").textContent = lake.nickname || lake.name;
-      $("cycle-dialog").showModal();
-    } else if (b.dataset.act === "sync") await confirmSync(lake.id);
-    else if (b.dataset.act === "stop") await stopCycle(lake.id);
-    else if (b.dataset.act === "data") { loadHistory(lake.id); showView("data"); }
+    if (b.dataset.act === "start") await startSync(b.dataset.id);
+    else if (b.dataset.act === "stop") await stopSync(b.dataset.id);
+    else if (b.dataset.act === "data") { loadHistory(b.dataset.id); showView("data"); }
   } catch { showToast("Something went wrong"); }
 });
 
-$("stop-active-btn").addEventListener("click", () => stopCycle($("stop-active-btn").dataset.id));
+$("stop-active-btn").addEventListener("click", () => stopSync($("stop-active-btn").dataset.id).catch(() => showToast("Something went wrong")));
 document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => showView("home")));
 $("history-btn").addEventListener("click", () => {
   const a = lakes.find((l) => l.status === "active");
@@ -230,5 +205,5 @@ $("print-btn")?.addEventListener("click", () => window.print());
 // ---------- Boot ----------
 showView("home");
 loadLakes();
-setInterval(tick, 1000);          // redraw timer from stored timestamps
-setInterval(loadLakes, 15000);    // pick up changes made on other devices + detect ESP sync
+setInterval(tick, 1000);        // redraw the timer from the stored anchor
+setInterval(loadLakes, 15000);  // pick up changes from other devices / the buoy page

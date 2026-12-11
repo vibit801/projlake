@@ -80,8 +80,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .ring-text {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+  padding: 0 1.5rem;
 }
 .ring-text strong { font-size: 1.9rem; }
+.ring-text .muted { font-size: 0.78rem; line-height: 1.3; }
 @media (prefers-reduced-motion: no-preference) {
   .arc { transition: stroke-dashoffset 1s linear; }
 }
@@ -91,6 +94,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 
 .list { display: grid; gap: 0.75rem; margin-bottom: 1rem; }
 .lake { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.lake-main { display: grid; gap: 0.15rem; }
 
 .notice {
   background: var(--surface);
@@ -109,6 +113,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   color: var(--muted);
 }
 .pill.ok { color: var(--accent); border-color: var(--accent); }
+.pill.pending { color: var(--warn); border-color: var(--warn); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 1rem 0 1.5rem; }
 .label { font-size: 0.9rem; color: var(--muted); }
@@ -124,6 +129,16 @@ tr:last-child td { border-bottom: none; }
 #analysis { margin-bottom: 1rem; }
 #analysis table { margin: 0.75rem 0 1rem; border: 1px solid var(--border); }
 
+/* Dialogs */
+.dlg { color: var(--text); max-width: 420px; width: 92vw; margin: auto; }
+.dlg::backdrop { background: rgba(0, 0, 0, 0.6); }
+.dlg label { display: block; margin: 0.75rem 0; font-size: 0.9rem; color: var(--muted); }
+.dlg input {
+  display: block; width: 100%; margin-top: 0.3rem; padding: 0.55rem 0.7rem;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; font: inherit;
+}
+
 .toast {
   position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%);
   max-width: 90vw;
@@ -133,17 +148,7 @@ tr:last-child td { border-bottom: none; }
 
 @media print {
   :root { --bg: #fff; --surface: #fff; --text: #000; --muted: #444; --accent: #000; --border: #ccc; }
-  .top, .btn, .check, .back, .notice, .toast { display: none !important; }
+  .top, .btn, .check, .back, .notice, .toast, .dlg { display: none !important; }
   .scroll { max-height: none; overflow: visible; }
   th { position: static; }
 }
-.dlg { color: var(--text); max-width: 420px; width: 92vw; margin: auto; }
-.dlg::backdrop { background: rgba(0,0,0,.6); }
-.dlg label { display: block; margin: .75rem 0; font-size: .9rem; color: var(--muted); }
-.dlg input {
-  display: block; width: 100%; margin-top: .3rem; padding: .55rem .7rem;
-  background: var(--bg); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; font: inherit;
-}
-.lake-main { display: grid; gap: .15rem; }
-.pill.pending { color: var(--warn); border-color: var(--warn); }

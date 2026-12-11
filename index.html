@@ -9,72 +9,41 @@
 <body>
   <header class="top">
     <h1>Lakes</h1>
-    <div class="top-actions">
-      <a id="esp-btn" class="btn sm" href="http://192.168.4.1" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Connect ESP wifi</a>
-      <button id="bridge-btn" class="btn ghost sm" title="Live readings">Live view</button>
-    </div>
   </header>
 
   <main class="container">
-   <!-- Home -->
-<section id="home" class="view">
-  <div id="esp-notice" class="notice" hidden></div>
+    <!-- Home -->
+    <section id="home" class="view">
+      <div id="esp-notice" class="notice" hidden></div>
 
-  <h2>Active buoy</h2>
-  <article class="card buoy" id="active-card">
-    <div class="buoy-head">
-      <h3 id="lake-name">No active buoy</h3>
-      <span id="lake-loc" class="muted">Location: --</span>
-    </div>
-    <div class="ring-wrap">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle class="track" cx="50" cy="50" r="44"></circle>
-        <circle id="ring-arc" class="arc" cx="50" cy="50" r="44"></circle>
-      </svg>
-      <div class="ring-text">
-        <strong id="wake-left">--</strong>
-        <span id="phase-label" class="muted">start a cycle to begin</span>
-      </div>
-    </div>
-    <div class="actions">
-      <button id="stop-active-btn" class="btn" hidden>Stop cycle</button>
-      <button id="history-btn" class="btn ghost">See previous data</button>
-    </div>
-  </article>
+      <h2>Active buoy</h2>
+      <article class="card buoy" id="active-card">
+        <div class="buoy-head">
+          <h3 id="lake-name">No active buoy</h3>
+          <span id="lake-loc" class="muted">Location: --</span>
+        </div>
+        <div class="ring-wrap">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="track" cx="50" cy="50" r="44"></circle>
+            <circle id="ring-arc" class="arc" cx="50" cy="50" r="44"></circle>
+          </svg>
+          <div class="ring-text">
+            <strong id="wake-left">--</strong>
+            <span id="phase-label" class="muted">start sync to begin</span>
+          </div>
+        </div>
+        <p id="wifi-hint" class="muted" style="text-align:center"></p>
+        <div class="actions">
+          <button id="stop-active-btn" class="btn" hidden>Stop sync</button>
+          <button id="history-btn" class="btn ghost">See previous data</button>
+        </div>
+      </article>
 
-  <h2>Lakes</h2>
-  <div id="lake-list" class="list"></div>
-  <button id="add-lake" class="btn ghost">+ Add lake</button>
-</section>
+      <h2>Lakes</h2>
+      <div id="lake-list" class="list"></div>
+      <button id="add-lake" class="btn ghost">+ Add lake</button>
+    </section>
 
-<!-- Add lake dialog -->
-<dialog id="lake-dialog" class="card dlg">
-  <form id="lake-form" method="dialog">
-    <h3>Add lake</h3>
-    <label>Lake name<input name="name" required maxlength="60" /></label>
-    <label>Location<input name="location" maxlength="80" /></label>
-    <label>Nickname<input name="nickname" maxlength="30" /></label>
-    <div class="actions">
-      <button type="submit" class="btn">Save</button>
-      <button type="button" class="btn ghost" data-close>Cancel</button>
-    </div>
-  </form>
-</dialog>
-
-<!-- Start cycle dialog -->
-<dialog id="cycle-dialog" class="card dlg">
-  <form id="cycle-form" method="dialog">
-    <h3>Start cycle: <span id="cycle-lake-name"></span></h3>
-    <p class="muted">Saves the timings, then opens the ESP page. Join the LakeBuoy-2 wifi to sync.</p>
-    <label>WiFi on time (seconds)<input name="wifi" type="number" min="5" value="120" required /></label>
-    <label>Reading time (seconds)<input name="read" type="number" min="1" value="30" required /></label>
-    <label>Sleep time (minutes)<input name="sleep" type="number" min="0.5" step="0.5" value="30" required /></label>
-    <div class="actions">
-      <button type="submit" class="btn">Save &amp; open ESP wifi page</button>
-      <button type="button" class="btn ghost" data-close>Cancel</button>
-    </div>
-  </form>
-</dialog>
     <!-- Previous data (from Supabase) -->
     <section id="data" class="view" hidden>
       <button class="btn ghost back" data-back>Back</button>
@@ -91,30 +60,21 @@
         <button id="print-btn" class="btn">Print report</button>
       </div>
     </section>
-
-    <!-- Live view (Bluetooth) -->
-    <section id="bridge" class="view" hidden>
-      <button class="btn ghost back" data-back>Back</button>
-      <div class="row">
-        <h2>Live readings</h2>
-        <span id="status" class="pill">Not connected</span>
-      </div>
-      <p class="muted">Streams readings from the buoy over Bluetooth. Last updated: <span id="last-updated">--</span></p>
-
-      <div class="cards">
-        <div class="card"><span class="label">pH</span><strong id="ph-value" class="value">--</strong></div>
-        <div class="card"><span class="label">TDS (ppm)</span><strong id="tds-value" class="value">--</strong></div>
-        <div class="card"><span class="label">Turbidity (NTU)</span><strong id="turb-value" class="value">--</strong></div>
-      </div>
-
-      <div class="scroll">
-        <table>
-          <thead><tr><th>Time</th><th>pH</th><th>TDS (ppm)</th><th>Turbidity (NTU)</th></tr></thead>
-          <tbody id="bridge-history-body"><tr><td colspan="4">Waiting for new readings...</td></tr></tbody>
-        </table>
-      </div>
-    </section>
   </main>
+
+  <!-- Add lake dialog -->
+  <dialog id="lake-dialog" class="card dlg">
+    <form id="lake-form" method="dialog">
+      <h3>Add lake</h3>
+      <label>Lake name<input name="name" required maxlength="60" /></label>
+      <label>Location<input name="location" maxlength="80" /></label>
+      <label>Nickname<input name="nickname" maxlength="30" /></label>
+      <div class="actions">
+        <button type="submit" class="btn">Save</button>
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="app.js"></script>
